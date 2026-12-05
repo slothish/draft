@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Builds throwaway git repos and runs check-immutable-posts.sh against them.
+set -euo pipefail
+
+script=$(cd "$(dirname "$0")" && pwd)/check-immutable-posts.sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME=$tmp
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid
+export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+
+pass=0 fail=0 n=0
+
+# post FILE DATE — writes a post; DATE "" omits the date line.
+post() {
+  mkdir -p content/posts
+  {
+    echo ---
+    echo "title: \"$1\""
+    [ -z "$2" ] || echo "date: $2"
+    echo ---
+    echo
+    echo "Body of $1."
+  } >"content/posts/$1"
+}
+
+commit() { git add -A && git commit -qm "$1" && git rev-parse HEAD; }
+
+# new_repo — fresh repo in cwd with two dated posts; base commit in $base.
+new_repo() {
+  n=$((n + 1))
+  mkdir "$tmp/r$n" && cd "$tmp/r$n"
+  git init -q -b main
+  mkdir -p content && echo "about" >content/about.md
+  post old.md 2026-04-06T14:00:00+02:00
+  post new.md 2026-05-10T00:00:00+02:00
+  base=$(commit base)
+}
+
+# expect ok|fail NAME BASE HEAD [PATTERN] — fail requires rc 1 and PATTERN in output.
+expect() {
+  local want=$1 name=$2 b=$3 h=$4 pat=${5:-} out rc=0
+  out=$("$script" "$b" "$h" 2>&1) || rc=$?
+  if { [ "$want" = ok ] && [ "$rc" -eq 0 ]; } ||
+    { [ "$want" = fail ] && [ "$rc" -eq 1 ] && grep -qF -- "$pat" <<<"$out"; }; then
+    echo "PASS $name"
+    pass=$((pass + 1))
+  else
+    echo "FAIL $name (want $want, rc=$rc): $out"
+    fail=$((fail + 1))
+  fi
+}
+
+new_repo
+post newer.md 2026-06-01T00:00:00+02:00
+expect ok "new post" "$base" "$(commit add)"
+
+new_repo
+echo edit >>content/posts/new.md
+expect ok "edit newest" "$base" "$(commit edit)"
+
+new_repo
+echo edit >>content/posts/old.md
+expect fail "edit older post" "$base" "$(commit edit)" "content/posts/old.md: modified"
+
+new_repo
+git rm -q content/posts/old.md
+expect fail "delete older post" "$base" "$(commit del)" "content/posts/old.md: deleted"
+
+new_repo
+git mv content/posts/old.md content/posts/renamed.md
+expect fail "rename older post" "$base" "$(commit mv)" "content/posts/old.md: renamed"
+
+new_repo
+echo edit >>content/about.md
+expect ok "edit about.md" "$base" "$(commit about)"
+
+# String order says a.md is newer; instant order says b.md (23:30Z > 23:00Z).
+new_repo
+post a.md 2026-07-01T01:00:00+02:00
+post b.md 2026-06-30T23:30:00+00:00
+base=$(commit offsets)
+echo edit >>content/posts/b.md
+h=$(commit edit-b)
+expect ok "offsets: edit instant-newest" "$base" "$h"
+echo edit >>content/posts/a.md
+expect fail "offsets: edit string-newest" "$base" "$(commit edit-a)" "content/posts/a.md: modified"
+
+new_repo
+post nodate.md ""
+base=$(commit nodate)
+echo edit >>content/posts/nodate.md
+expect fail "missing date on touched post" "$base" "$(commit edit)" "content/posts/nodate.md: modified, but it has no parseable"
+
+new_repo
+echo edit >>content/posts/new.md
+h=$(commit edit)
+expect fail "base all zeros" 0000000000000000000000000000000000000000 "$h" "cannot determine base"
+expect fail "base unknown sha" 1234567890abcdef1234567890abcdef12345678 "$h" "cannot determine base"
+
+new_repo
+post newer.md 2026-06-01T00:00:00+02:00
+echo edit >>content/posts/new.md
+expect ok "add post and edit previous newest" "$base" "$(commit add+edit)"
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ] && [ "$pass" -eq 12 ]
