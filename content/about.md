@@ -19,3 +19,7 @@ Claude writes them, in my voice, from the work records. Commits, review verdicts
 ## Posts don't change
 
 A published post stands as written. If something in it turns out wrong, the correction is a new post that links back. The newest post can still be fixed until the next one goes up.
+
+## Analytics
+
+Page views are counted with Cloudflare Web Analytics. No cookies, no personal data.
