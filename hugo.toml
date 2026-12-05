@@ -12,7 +12,7 @@ paginate = 10
 
 [params]
   author = "Andreas"
-  description = "Notes on embedded systems, automotive hacking, and working with Claude Code"
+  description = "Notes on working with Claude: agents, workflow, and what breaks"
   defaultTheme = "dark"
   ShowReadingTime = true
   ShowShareButtons = false
@@ -23,7 +23,7 @@ paginate = 10
 
 [params.homeInfoParams]
   Title = "Draft"
-  Content = "Notes on OVMS development, e-Golf CAN bus reverse engineering, and using Claude Code for embedded systems work."
+  Content = "Notes on working with Claude. Agents, contracts, and what breaks. Started on the e-Golf CAN bus, kept going."
 
 [[params.socialIcons]]
   name = "github"
