@@ -156,5 +156,24 @@ expect ok "ties: edit first" "$base" "$(commit edit-a)"
 echo edit >>content/posts/b.md
 expect ok "ties: edit both" "$base" "$(commit edit-b)"
 
+# Hugo date keys are case-insensitive and Date: beats date:; two keys are ambiguous.
+new_repo
+raw dup.md '---\ndate: 2020-01-01\nDate: 2026-11-01\n---\n\nBody.\n'
+base=$(commit dup)
+echo edit >>content/posts/new.md
+expect fail "duplicate date keys: edit other" "$base" "$(commit edit)" "content/posts/dup.md: no parseable"
+
+new_repo
+raw capital.md '---\nDate: 2026-12-05T00:00:00+01:00\n---\n\nBody.\n'
+base=$(commit capital)
+echo edit >>content/posts/capital.md
+expect ok "Date: key parses" "$base" "$(commit edit)"
+
+new_repo
+raw body.md '---\ntitle: "body"\n---\n\ndate: 2026-12-05\n---\n'
+base=$(commit body)
+echo edit >>content/posts/new.md
+expect fail "date only in body: edit other" "$base" "$(commit edit)" "content/posts/body.md: no parseable"
+
 echo "$pass passed, $fail failed"
-[ "$fail" -eq 0 ] && [ "$pass" -eq 20 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 23 ]

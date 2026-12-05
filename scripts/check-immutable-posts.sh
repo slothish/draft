@@ -31,13 +31,15 @@ fi
 
 # Prints the frontmatter date of BASE:$1 as epoch seconds; fails if missing or
 # unparseable. Only YAML (---) frontmatter with a plain ISO 8601 date counts.
+# Hugo matches keys case-insensitively, so date:/Date:/DATE: all count; more
+# than one is ambiguous and fails.
 post_epoch() {
   local raw q
   raw=$(git show "$base:$1" | awk '
     { sub(/\r$/, "") }
     NR == 1 { if ($0 != "---") exit; next }
-    $0 == "---" { if (found) print val; exit }
-    !found && /^date:/ { found = 1; val = $0; sub(/^date:[ \t]*/, "", val) }
+    $0 == "---" { if (n == 1) print val; exit }
+    tolower(substr($0, 1, 5)) == "date:" { n++; val = substr($0, 6); sub(/^[ \t]*/, "", val) }
   ')
   raw=${raw%"${raw##*[![:space:]]}"}
   q=${raw:0:1}
