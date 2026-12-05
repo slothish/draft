@@ -12,6 +12,7 @@ paginate = 10
 
 [params]
   author = "Andreas"
+  images = ["og-default.png"]
   description = "Notes on working with Claude: agents, workflow, and what breaks"
   defaultTheme = "dark"
   ShowReadingTime = true
