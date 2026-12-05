@@ -17,22 +17,37 @@ concurrency:
 jobs:
   guard:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Published posts are immutable except the newest
+        shell: bash
         env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          if [ "$EVENT" = push ]; then
-            scripts/check-immutable-posts.sh "$BEFORE" "$AFTER"
-          else
-            echo "$EVENT: nothing checked"
+          set -euo pipefail
+          # Base is the commit of the last successful run of this workflow on main,
+          # i.e. the last deployed commit.
+          workflow=${WORKFLOW_REF%%@*}
+          workflow=${workflow##*/}
+          if ! base=$(gh api "repos/$REPO/actions/workflows/$workflow/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty'); then
+            echo "cannot determine base: lookup of the last successful $workflow run failed" >&2
+            exit 1
           fi
+          if [ -z "$base" ]; then
+            echo "cannot determine base: no successful $workflow run on main" >&2
+            exit 1
+          fi
+          scripts/check-immutable-posts.sh "$base" "$HEAD_SHA"
 
   build:
     needs: guard

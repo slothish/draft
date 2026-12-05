@@ -25,6 +25,9 @@ post() {
   } >"content/posts/$1"
 }
 
+# raw FILE TEXT — writes a post verbatim (printf %b: \r, \n expand).
+raw() { mkdir -p content/posts && printf '%b' "$2" >"content/posts/$1"; }
+
 commit() { git add -A && git commit -qm "$1" && git rev-parse HEAD; }
 
 # new_repo — fresh repo in cwd with two dated posts; base commit in $base.
@@ -104,5 +107,54 @@ post newer.md 2026-06-01T00:00:00+02:00
 echo edit >>content/posts/new.md
 expect ok "add post and edit previous newest" "$base" "$(commit add+edit)"
 
+# An unparseable newest post must not unlock the post before it.
+new_repo
+raw toml.md '+++\ndate = 2026-12-05T00:00:00+01:00\n+++\n\nBody.\n'
+base=$(commit toml)
+echo edit >>content/posts/new.md
+expect fail "toml newest: edit older" "$base" "$(commit edit)" "content/posts/toml.md: no parseable"
+
+new_repo
+raw crlf.md '---\r\ntitle: "crlf"\r\ndate: 2026-12-05T00:00:00+01:00\r\n---\r\n\r\nBody.\r\n'
+base=$(commit crlf)
+echo edit >>content/posts/new.md
+expect fail "crlf newest: edit older" "$base" "$(commit edit)" "content/posts/new.md: modified, but it is not the newest"
+
+new_repo
+post comment.md "2026-12-05T00:00:00+01:00 # c"
+base=$(commit comment)
+echo edit >>content/posts/new.md
+expect fail "commented date newest: edit middle" "$base" "$(commit edit)" "content/posts/comment.md: no parseable"
+
+new_repo
+post words.md "2026-01-01 next year"
+base=$(commit words)
+echo edit >>content/posts/words.md
+expect fail "trailing words: unparseable" "$base" "$(commit edit)" "content/posts/words.md: modified, but it has no parseable"
+
+new_repo
+post quoted.md '"2026-12-05T00:00:00+01:00"'
+base=$(commit quoted)
+echo edit >>content/posts/quoted.md
+expect ok "quoted date parses" "$base" "$(commit edit)"
+
+new_repo
+git checkout -qb side
+echo side >>content/about.md
+side=$(commit side)
+git checkout -q main
+post newer.md 2026-06-01T00:00:00+02:00
+expect fail "base not ancestor of head" "$side" "$(commit add)" "is not an ancestor"
+
+# Same instant written with different offsets: both are newest.
+new_repo
+post a.md 2026-06-01T02:00:00+02:00
+post b.md 2026-06-01T00:00:00Z
+base=$(commit ties)
+echo edit >>content/posts/a.md
+expect ok "ties: edit first" "$base" "$(commit edit-a)"
+echo edit >>content/posts/b.md
+expect ok "ties: edit both" "$base" "$(commit edit-b)"
+
 echo "$pass passed, $fail failed"
-[ "$fail" -eq 0 ] && [ "$pass" -eq 12 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 20 ]
